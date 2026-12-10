@@ -1,0 +1,13 @@
+{
+ "poblacion": 142742,
+ "manzanas": 881,
+ "manzanas_con_poblacion": 618,
+ "area_comuna_ha": 1440.0,
+ "densidad_bruta": 99.1,
+ "densidad_mediana_manzana": 119.0,
+ "ise_mediano_ponderado": 90.0,
+ "manzanas_con_ise": 613,
+ "escolaridad_prom": 16.2,
+ "min_per": 10,
+ "min_hog": 5
+}
