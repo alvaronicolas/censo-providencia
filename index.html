@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Providencia por manzana · Censo 2024</title>
-<meta name="description" content="Densidad poblacional y nivel socioeconómico por manzana en Providencia, según el Censo de Población y Vivienda 2024 (INE).">
+<title>Análisis territorial · Censo 2024</title>
+<meta name="description" content="Densidad poblacional y nivel socioeconómico por manzana en Providencia y sus comunas colindantes, según el Censo de Población y Vivienda 2024 (INE).">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📍</text></svg>">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <style>
@@ -23,6 +23,13 @@
   .seg{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px;margin-bottom:16px}
   .seg button{flex:1;border:0;background:transparent;padding:8px 6px;border-radius:6px;font:inherit;font-size:13px;color:var(--text-2);cursor:pointer}
   .seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .comunas{border:1px solid var(--line);border-radius:var(--radius);padding:8px 12px 10px;margin:0 0 16px}
+  .comunas legend{font-size:13px;font-weight:600;padding:0 4px}
+  #comunas-list{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:13px}
+  #comunas-list label{display:flex;align-items:center;gap:6px;cursor:pointer}
+  #comunas-list input{accent-color:var(--accent);margin:0}
+  #comunas-list .loading{color:var(--text-2);font-size:11px}
+  .kpis-scope{grid-column:1/-1;font-size:12px;color:var(--text-2);margin-top:-2px}
   .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
   .kpi{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
   .kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
@@ -62,13 +69,18 @@
 <body>
 <div class="app">
   <aside>
-    <h1>Providencia por manzana</h1>
-    <p class="sub">Censo de Población y Vivienda 2024 · INE</p>
+    <h1>Análisis territorial</h1>
+    <p class="sub">Densidad y nivel socioeconómico por manzana · Censo 2024 · INE</p>
 
     <div class="seg" role="group" aria-label="Variable del mapa">
       <button type="button" data-layer="dens" aria-pressed="true">Densidad poblacional</button>
       <button type="button" data-layer="ise" aria-pressed="false">Nivel socioeconómico</button>
     </div>
+
+    <fieldset class="comunas">
+      <legend>Comunas</legend>
+      <div id="comunas-list"></div>
+    </fieldset>
 
     <div class="kpis" id="kpis"></div>
 
@@ -98,13 +110,14 @@
       </ul>
       <p>Cada variable se estandariza contra todas las manzanas del Gran Santiago, se promedian y el resultado se expresa como <strong>percentil poblacional en el Gran Santiago</strong>: un valor de 90 significa que la manzana está por sobre el 90% de la población del Gran Santiago.</p>
       <p>Es un índice relativo, no un ingreso en pesos. Las manzanas con menos de 10 personas o 5 hogares quedan sin índice, porque sus cifras son inestables.</p>
-      <p>La población suma 142.742 personas asignadas a manzanas; el total comunal oficial (143.974) incluye personas que el INE no pudo asociar a una manzana.</p>
+      <p>Los totales suman solo a las personas asignadas a una manzana. Por eso pueden ser algo menores que la población oficial de cada comuna (en Providencia, 142.742 frente a 143.974), que incluye personas que el INE no pudo asociar a una manzana.</p>
+      <p>Comunas colindantes con Providencia: Santiago, Recoleta, Vitacura, Las Condes, La Reina y Ñuñoa.</p>
     </details>
 
     <p class="foot">Fuente: INE, Censo 2024, cartografía y base manzana–entidad (bucket público <code>bktdescargascenso2024</code>). Mapa base © OpenFreeMap, © OpenMapTiles, © colaboradores de OpenStreetMap.<br>
-    Datos procesados: <a href="data/manzanas.geojson" download>manzanas.geojson</a></p>
+    Datos procesados: <a href="https://github.com/alvaronicolas/censo-providencia/tree/main/data">carpeta data en GitHub</a></p>
   </aside>
-  <div id="map" role="region" aria-label="Mapa de manzanas de Providencia"></div>
+  <div id="map" role="region" aria-label="Mapa de manzanas de Providencia y comunas colindantes"></div>
 </div>
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
@@ -170,12 +183,12 @@ function colorExpr(layer){
 function tooltipHtml(p){
   const L = LAYERS[current], v = L.value(p);
   const val = v === null || v === undefined ? 'sin dato' : `${L.fmt(v)} ${current === 'dens' ? 'hab/ha' : ''}`;
-  return `<b>${p.distrito}</b><br>${val}<br>${nf(p.per)} personas`;
+  return `<b>${p.comuna}</b> · ${p.distrito}<br>${val}<br>${nf(p.per)} personas`;
 }
 
 function showDetail(p){
   document.getElementById('detail').innerHTML = `
-    <div class="head">Manzana ${p.id} · Distrito ${p.distrito}</div>
+    <div class="head">${p.comuna} · Distrito ${p.distrito}</div><div style="color:var(--text-2);font-size:12px;margin:-4px 0 6px">Manzana ${p.id}</div>
     <table>
       <tr><td>Personas</td><td>${nf(p.per)}</td></tr>
       <tr><td>Hogares</td><td>${nf(p.hog)}</td></tr>
@@ -196,7 +209,7 @@ const map = new maplibregl.Map({
   container: 'map',
   style: 'https://tiles.openfreemap.org/styles/positron',
   center: [-70.61, -33.43], zoom: 13.5, minZoom: 11, maxZoom: 19,
-  maxBounds: [[-70.78, -33.56], [-70.44, -33.30]],
+  maxBounds: [[-70.85, -33.62], [-70.25, -33.24]],
   dragRotate: false, pitchWithRotate: false, touchPitch: false
 });
 map.touchZoomRotate.disableRotation();
@@ -219,27 +232,80 @@ document.getElementById('op').addEventListener('input', e => {
 });
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { current = b.dataset.layer; render(); }));
 
-const dataP = Promise.all([
-  fetch('data/manzanas.geojson').then(r => r.json()),
-  fetch('data/comuna.geojson').then(r => r.json()),
-  fetch('data/resumen.json').then(r => r.json())
-]);
+const COMUNAS = [
+  ['13123', 'Providencia'], ['13101', 'Santiago'], ['13127', 'Recoleta'], ['13132', 'Vitacura'],
+  ['13114', 'Las Condes'], ['13113', 'La Reina'], ['13120', 'Ñuñoa']
+];
+const loaded = {}, visible = new Set(['13123']);
+let comunasGeo = null;
+const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
+const loadComuna = cut => loaded[cut] ? Promise.resolve(loaded[cut]) : getJSON(`data/manzanas_${cut}.geojson`).then(d => (loaded[cut] = d));
+
+document.getElementById('comunas-list').innerHTML = COMUNAS.map(([cut, n]) =>
+  `<label><input type="checkbox" value="${cut}" ${visible.has(cut) ? 'checked' : ''}> ${n} <span class="loading" id="ld-${cut}"></span></label>`).join('');
+
+function median(a){ if (!a.length) return null; a.sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m-1] + a[m]) / 2; }
+
+function updateKpis(){
+  const feats = [...visible].flatMap(c => loaded[c] ? loaded[c].features : []);
+  let pop = 0, popIse = 0, sumIse = 0; const dens = [];
+  for (const f of feats){
+    const p = f.properties; pop += p.per || 0;
+    if (p.per > 0 && typeof p.dens === 'number') dens.push(p.dens);
+    if (typeof p.ise === 'number'){ popIse += p.per; sumIse += p.per * p.ise; }
+  }
+  const area = comunasGeo ? comunasGeo.features.filter(f => visible.has(f.properties.cut)).reduce((a, f) => a + f.properties.area_ha, 0) : 0;
+  const names = COMUNAS.filter(([c]) => visible.has(c)).map(([, n]) => n);
+  const scope = names.length === 0 ? 'Ninguna comuna seleccionada' : names.length === 1 ? names[0] : `${names.length} comunas: ${names.join(', ')}`;
+  const md = median(dens);
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpis-scope">${scope}</div>
+    <div class="kpi"><b>${nf(pop)}</b><span>personas en manzanas</span></div>
+    <div class="kpi"><b>${area ? nf(Math.round(pop / area)) : '—'}</b><span>hab/ha (bruta)</span></div>
+    <div class="kpi"><b>${md !== null ? nf(Math.round(md)) : '—'}</b><span>hab/ha manzana mediana</span></div>
+    <div class="kpi"><b>${popIse ? 'P' + Math.round(sumIse / popIse) : '—'}</b><span>nivel socioeconómico promedio</span></div>`;
+}
+
+function boundsOf(cuts){
+  const b = new maplibregl.LngLatBounds();
+  comunasGeo.features.filter(f => cuts.has(f.properties.cut)).forEach(f =>
+    (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach(poly => poly[0].forEach(c => b.extend(c))));
+  return b;
+}
+
+function refreshMap(){
+  if (!map.getSource('mz')) return;
+  if (hoverId !== null) hoverId = null;
+  if (selectedProps && !visible.has(String(selectedProps.id).slice(0, 5))) { selectedId = null; selectedProps = null; }
+  map.getSource('mz').setData({type: 'FeatureCollection', features: [...visible].flatMap(c => loaded[c] ? loaded[c].features : [])});
+  map.setFilter('com-line', ['in', ['get', 'cut'], ['literal', [...visible]]]);
+  if (selectedId !== null) map.setFeatureState({source: 'mz', id: selectedId}, {selected: true});
+  updateKpis();
+}
+
+document.getElementById('comunas-list').addEventListener('change', async e => {
+  const cut = e.target.value;
+  if (e.target.checked){
+    const ld = document.getElementById('ld-' + cut);
+    if (!loaded[cut]) ld.textContent = 'cargando…';
+    try { await loadComuna(cut); } catch (err) { console.error(err); ld.textContent = 'error'; e.target.checked = false; return; }
+    ld.textContent = '';
+    visible.add(cut);
+  } else visible.delete(cut);
+  refreshMap();
+  if (visible.size) map.fitBounds(boundsOf(visible), {padding: 24, duration: 800});
+});
+
+const dataP = Promise.all([getJSON('data/comunas.geojson'), loadComuna('13123')]);
 
 map.on('load', async () => {
-  let mz, com, res;
-  try { [mz, com, res] = await dataP; }
+  try { [comunasGeo] = await dataP; }
   catch (err) { document.getElementById('detail').innerHTML = '<span class="empty">No se pudieron cargar los datos.</span>'; console.error(err); return; }
-
-  document.getElementById('kpis').innerHTML = `
-    <div class="kpi"><b>${nf(res.poblacion)}</b><span>personas en manzanas</span></div>
-    <div class="kpi"><b>${nf(Math.round(res.densidad_bruta))}</b><span>hab/ha comuna (bruta)</span></div>
-    <div class="kpi"><b>${nf(res.densidad_mediana_manzana)}</b><span>hab/ha manzana mediana</span></div>
-    <div class="kpi"><b>P${res.ise_mediano_ponderado}</b><span>nivel socioeconómico promedio</span></div>`;
 
   // Las manzanas van bajo la primera capa de etiquetas, así los nombres de calles quedan encima
   const firstSymbol = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
-  map.addSource('mz', {type: 'geojson', data: mz, promoteId: 'id'});
-  map.addSource('com', {type: 'geojson', data: com});
+  map.addSource('mz', {type: 'geojson', data: {type: 'FeatureCollection', features: []}, promoteId: 'id'});
+  map.addSource('com', {type: 'geojson', data: comunasGeo});
   map.addLayer({id: 'mz-fill', type: 'fill', source: 'mz',
     paint: {'fill-color': colorExpr(current), 'fill-opacity': fillOp, 'fill-opacity-transition': {duration: 150}}}, firstSymbol);
   map.addLayer({id: 'mz-line', type: 'line', source: 'mz',
@@ -249,10 +315,8 @@ map.on('load', async () => {
   map.addLayer({id: 'com-line', type: 'line', source: 'com',
     paint: {'line-color': '#191919', 'line-width': 2, 'line-dasharray': [3, 2]}});
 
-  const b = new maplibregl.LngLatBounds();
-  com.features.forEach(f => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates)
-    .forEach(poly => poly[0].forEach(c => b.extend(c))));
-  map.fitBounds(b, {padding: 24, duration: 0});
+  refreshMap();
+  map.fitBounds(boundsOf(visible), {padding: 24, duration: 0});
 
   const setHover = id => {
     if (hoverId !== null) map.setFeatureState({source: 'mz', id: hoverId}, {hover: false});

@@ -1,13 +1,76 @@
 {
- "poblacion": 142742,
- "manzanas": 881,
- "manzanas_con_poblacion": 618,
- "area_comuna_ha": 1440.0,
- "densidad_bruta": 99.1,
- "densidad_mediana_manzana": 119.0,
- "ise_mediano_ponderado": 90.0,
- "manzanas_con_ise": 613,
- "escolaridad_prom": 16.2,
  "min_per": 10,
- "min_hog": 5
+ "min_hog": 5,
+ "comunas": {
+  "13123": {
+   "nombre": "Providencia",
+   "poblacion": 142742,
+   "manzanas": 881,
+   "area_comuna_ha": 1440.0,
+   "densidad_bruta": 99.1,
+   "densidad_mediana_manzana": 119.0,
+   "ise_promedio_ponderado": 90.0,
+   "pob_con_ise": 142689
+  },
+  "13101": {
+   "nombre": "Santiago",
+   "poblacion": 432081,
+   "manzanas": 1711,
+   "area_comuna_ha": 2311.4,
+   "densidad_bruta": 186.9,
+   "densidad_mediana_manzana": 156.0,
+   "ise_promedio_ponderado": 56.0,
+   "pob_con_ise": 421421
+  },
+  "13127": {
+   "nombre": "Recoleta",
+   "poblacion": 150729,
+   "manzanas": 1352,
+   "area_comuna_ha": 1578.5,
+   "densidad_bruta": 95.5,
+   "densidad_mediana_manzana": 179.0,
+   "ise_promedio_ponderado": 31.0,
+   "pob_con_ise": 150700
+  },
+  "13132": {
+   "nombre": "Vitacura",
+   "poblacion": 85380,
+   "manzanas": 1002,
+   "area_comuna_ha": 2843.3,
+   "densidad_bruta": 30.0,
+   "densidad_mediana_manzana": 69.0,
+   "ise_promedio_ponderado": 95.0,
+   "pob_con_ise": 85243
+  },
+  "13114": {
+   "nombre": "Las Condes",
+   "poblacion": 292863,
+   "manzanas": 2285,
+   "area_comuna_ha": 9902.5,
+   "densidad_bruta": 29.6,
+   "densidad_mediana_manzana": 83.0,
+   "ise_promedio_ponderado": 89.0,
+   "pob_con_ise": 292733
+  },
+  "13113": {
+   "nombre": "La Reina",
+   "poblacion": 89300,
+   "manzanas": 817,
+   "area_comuna_ha": 2343.8,
+   "densidad_bruta": 38.1,
+   "densidad_mediana_manzana": 91.0,
+   "ise_promedio_ponderado": 80.0,
+   "pob_con_ise": 89220
+  },
+  "13120": {
+   "nombre": "Ñuñoa",
+   "poblacion": 239730,
+   "manzanas": 1323,
+   "area_comuna_ha": 1686.8,
+   "densidad_bruta": 142.1,
+   "densidad_mediana_manzana": 134.0,
+   "ise_promedio_ponderado": 84.0,
+   "pob_con_ise": 239504
+  }
+ }
 }
