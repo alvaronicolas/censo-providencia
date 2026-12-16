@@ -43,6 +43,10 @@
   details ul{padding-left:18px;margin:6px 0}
   .foot{font-size:12px;color:var(--text-2);margin-top:18px;line-height:1.5}
   .foot a{color:var(--accent)}
+  .slider{display:block;margin-top:14px;font-size:13px}
+  .slider span{display:flex;justify-content:space-between;font-weight:600}
+  .slider input{width:100%;margin:6px 0 2px;accent-color:var(--accent)}
+  .slider small{color:var(--text-2)}
   #map{height:100%;width:100%;background:#eef0f2}
   .leaflet-tooltip.mz{font:12px/1.4 system-ui,sans-serif;padding:6px 8px;border-radius:6px}
   @media (max-width: 820px){
@@ -68,6 +72,12 @@
     <div class="legend-title" id="legend-title"></div>
     <ul class="legend" id="legend"></ul>
 
+    <label class="slider" for="op">
+      <span>Intensidad del color <output id="opv">60%</output></span>
+      <input type="range" id="op" min="0" max="100" step="5" value="60">
+      <small>Bájala para leer los nombres de las calles.</small>
+    </label>
+
     <h2>Manzana seleccionada</h2>
     <div class="detail" id="detail"><span class="empty">Pasa el mouse o toca una manzana para ver su detalle.</span></div>
 
@@ -88,7 +98,7 @@
       <p>La población suma 142.742 personas asignadas a manzanas; el total comunal oficial (143.974) incluye personas que el INE no pudo asociar a una manzana.</p>
     </details>
 
-    <p class="foot">Fuente: INE, Censo 2024, cartografía y base manzana–entidad (bucket público <code>bktdescargascenso2024</code>). Mapa base © OpenStreetMap, © CARTO.<br>
+    <p class="foot">Fuente: INE, Censo 2024, cartografía y base manzana–entidad (bucket público <code>bktdescargascenso2024</code>). Mapa base © colaboradores de OpenStreetMap.<br>
     Datos procesados: <a href="data/manzanas.geojson" download>manzanas.geojson</a></p>
   </aside>
   <div id="map" role="region" aria-label="Mapa de manzanas de Providencia"></div>
@@ -140,19 +150,22 @@ function legendRows(layer){
   return rows.join('');
 }
 
-const map = L.map('map', {zoomControl: true, preferCanvas: false}).setView([-33.43, -70.61], 14);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  subdomains: 'abcd', maxZoom: 19
+const map = L.map('map', {
+  zoomControl: true, zoomSnap: 0.5, zoomDelta: 0.5, wheelPxPerZoomLevel: 120,
+  minZoom: 12, maxZoom: 19, maxBounds: [[-33.52, -70.72], [-33.34, -70.50]], maxBoundsViscosity: 0.8
+}).setView([-33.43, -70.61], 14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  maxZoom: 19
 }).addTo(map);
 
-let mzLayer, selected = null;
+let mzLayer, selected = null, fillOp = 0.6;
 const nf = n => (n ?? 0).toLocaleString('es-CL');
 const pct = v => v === null || v === undefined ? '—' : `${v.toLocaleString('es-CL')}%`;
 
 function style(f){
   const v = LAYERS[current].value(f.properties);
-  return {fillColor: colorFor(current, v), fillOpacity: .85, color: '#ffffff', weight: 1, opacity: 1};
+  return {fillColor: colorFor(current, v), fillOpacity: fillOp, color: '#ffffff', weight: 1, opacity: 1};
 }
 
 function tooltipHtml(p){
@@ -192,6 +205,11 @@ function render(){
   }
 }
 
+document.getElementById('op').addEventListener('input', e => {
+  fillOp = e.target.value / 100;
+  document.getElementById('opv').textContent = e.target.value + '%';
+  if (mzLayer) mzLayer.setStyle({fillOpacity: fillOp});
+});
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { current = b.dataset.layer; render(); }));
 
 Promise.all([
@@ -210,7 +228,7 @@ Promise.all([
     onEachFeature: (f, layer) => {
       layer.bindTooltip(tooltipHtml(f.properties), {sticky: true, className: 'mz', direction: 'top', offset: [0, -6]});
       layer.on({
-        mouseover: e => { if (e.target !== selected) e.target.setStyle({weight: 2.5, color: '#191919'}); e.target.bringToFront(); showDetail(f.properties); },
+        mouseover: e => { if (e.target !== selected) e.target.setStyle({weight: 2.5, color: '#191919'}); showDetail(f.properties); },
         mouseout: e => { if (e.target !== selected) mzLayer.resetStyle(e.target); if (selected) showDetail(selected.feature.properties); },
         click: e => {
           if (selected) mzLayer.resetStyle(selected);
