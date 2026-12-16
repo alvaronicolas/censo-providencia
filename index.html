@@ -29,6 +29,19 @@
   #comunas-list label{display:flex;align-items:center;gap:6px;cursor:pointer}
   #comunas-list input{accent-color:var(--accent);margin:0}
   #comunas-list .loading{color:var(--text-2);font-size:11px}
+  .capas label{display:flex;align-items:center;gap:6px;font-size:13px;padding:2px 0;cursor:pointer}
+  .capas input[type=checkbox]{accent-color:var(--accent);margin:0}
+  .ico{display:inline-block;width:14px;height:14px;flex:none}
+  .ico.metro{border-radius:50%;background:#e2231a;border:2px solid #fff;box-shadow:0 0 0 1px #999}
+  .ico.ciclo{height:4px;border-radius:2px;background:#0a8f3c}
+  .ico.pat{width:8px;height:8px;margin:0 3px;border-radius:50%;background:#6a4ce2}
+  #pat-opts{margin:4px 0 0 20px;font-size:12px}
+  #pat-tipos label{font-size:12px;padding:1px 0}
+  #pat-tipos .n{color:var(--text-2);font-variant-numeric:tabular-nums}
+  #pat-q{width:100%;margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:12px}
+  .pat-count{color:var(--text-2);margin-top:4px}
+  .maplibregl-popup.ov .maplibregl-popup-content{font:12px/1.45 system-ui,sans-serif;padding:8px 10px;border-radius:6px;max-width:260px}
+  .maplibregl-popup.ov small{color:#666}
   .kpis-scope{grid-column:1/-1;font-size:12px;color:var(--text-2);margin-top:-2px}
   .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
   .kpi{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
@@ -82,6 +95,18 @@
       <div id="comunas-list"></div>
     </fieldset>
 
+    <fieldset class="comunas capas">
+      <legend>Capas · Datos Abiertos Providencia</legend>
+      <label><input type="checkbox" data-ov="metro"> <span class="ico metro"></span> Estaciones de Metro <span class="loading" id="ld-metro"></span></label>
+      <label><input type="checkbox" data-ov="ciclo"> <span class="ico ciclo"></span> Ciclovías <span class="loading" id="ld-ciclo"></span></label>
+      <label><input type="checkbox" data-ov="pat"> <span class="ico pat"></span> Patentes municipales <span class="loading" id="ld-pat"></span></label>
+      <div id="pat-opts" hidden>
+        <div id="pat-tipos"></div>
+        <input type="search" id="pat-q" placeholder="Filtrar por giro o nombre (ej: gimnasio)" autocomplete="off">
+        <div class="pat-count" id="pat-count"></div>
+      </div>
+    </fieldset>
+
     <div class="kpis" id="kpis"></div>
 
     <div class="legend-title" id="legend-title"></div>
@@ -114,7 +139,7 @@
       <p>Comunas colindantes con Providencia: Santiago, Recoleta, Vitacura, Las Condes, La Reina y Ñuñoa.</p>
     </details>
 
-    <p class="foot">Fuente: INE, Censo 2024, cartografía y base manzana–entidad (bucket público <code>bktdescargascenso2024</code>). Mapa base © OpenFreeMap, © OpenMapTiles, © colaboradores de OpenStreetMap.<br>
+    <p class="foot">Fuente: INE, Censo 2024, cartografía y base manzana–entidad (bucket público <code>bktdescargascenso2024</code>). Capas de Metro, ciclovías y patentes: <a href="https://datosabiertos.providencia.cl/">Portal de Datos Abiertos de Providencia</a> (se consultan en vivo). Mapa base © OpenFreeMap, © OpenMapTiles, © colaboradores de OpenStreetMap.<br>
     Datos procesados: <a href="https://github.com/alvaronicolas/censo-providencia/tree/main/data">carpeta data en GitHub</a></p>
   </aside>
   <div id="map" role="region" aria-label="Mapa de manzanas de Providencia y comunas colindantes"></div>
@@ -298,6 +323,135 @@ document.getElementById('comunas-list').addEventListener('change', async e => {
 
 const dataP = Promise.all([getJSON('data/comunas.geojson'), loadComuna('13123')]);
 
+// ---------- Capas del Portal de Datos Abiertos de Providencia (ArcGIS, consulta en vivo) ----------
+const ARC = 'https://services5.arcgis.com/HBydSh3UXvRchl5X/arcgis/rest/services/';
+const LINE_COLORS = {'1': '#e2231a', '2': '#f6b80f', '3': '#8b5a2b', '4': '#1f4e9e', '4A': '#47a1db', '5': '#00a651', '6': '#8e3a96', '7': '#6d6e71', '8': '#9a9a9a'};
+const PAT_TIPOS = [['COMERCIALES', 'Comerciales', '#6a4ce2'], ['ALCOHOLES', 'Alcoholes', '#ec4647'], ['INDUSTRIALES', 'Industriales', '#f2a600'], ['PROVISORIAS', 'Provisorias', '#00b894']];
+const OV_LAYERS = ['metro-pt', 'ciclo-ex', 'ciclo-pl', 'pat-pt'];
+const stickyPopup = new maplibregl.Popup({closeButton: true, closeOnClick: true, className: 'ov', offset: 8, maxWidth: '280px'});
+let mapReady = false, patData = null;
+const patOn = new Set(PAT_TIPOS.map(t => t[0]));
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const titleCase = v => esc(String(v ?? '').toLowerCase().replace(/(^|[\s(])([a-záéíóúñü])/g, (m, a, b) => a + b.toUpperCase()));
+const lineNum = l => (String(l || '').match(/(\d+A?)/i) || [, ''])[1].toUpperCase();
+
+function overlayHtml(f){
+  const p = f.properties;
+  if (f.layer.id === 'metro-pt')
+    return `<b>${titleCase(p.nombre)}</b><br>Línea ${esc(lineNum(p.linea))}${p.estacion === 'PROYECTADO' ? ' · <i>proyectada</i>' : ''}`;
+  if (f.layer.id.startsWith('ciclo'))
+    return `<b>${titleCase(p.EJE_VIA)}</b><br>${esc(p.TIPO)} · ${esc(p.ETAPA)}${p.KM ? ' · ' + esc(p.KM) + ' km' : ''}${p.INICIO ? `<br><small>${titleCase(p.INICIO)} → ${titleCase(p.FIN)}</small>` : ''}`;
+  if (f.layer.id === 'pat-pt')
+    return `<b>${esc(p.n)}</b><br>${esc(p.d)}<br>${titleCase(p.t)}${p.c && p.c !== 'N/A' ? ' · ' + esc(p.c) : ''}${p.f ? ' · desde ' + esc(String(p.f).slice(0, 4)) : ''}<br><small>${esc(p.g)}</small>`;
+  return '';
+}
+
+function setLoading(k, txt){ document.getElementById('ld-' + k).textContent = txt; }
+
+async function fetchPatentes(){
+  const url = ARC + 'Patentes_Comerciales_Industriales_y_de_Alcoholes_/FeatureServer/0/query';
+  const fields = ['TIPO_PATENTE', 'GIRO_O_ACTIVIDAD', 'NOMBRE_O_RAZÓN_SOCIAL', 'DIRECCIÓN', 'CATEGORÍA_PATENTE_DE_ALCOHOL', 'FECHA_OTORGAMIENTO', 'LAT', 'LONG'].join(',');
+  const {count} = await getJSON(`${url}?where=1%3D1&returnCountOnly=true&f=json`);
+  const page = 10000, pages = Math.ceil(count / page);
+  let done = 0;
+  const reqs = Array.from({length: pages}, (_, i) =>
+    getJSON(`${url}?where=1%3D1&outFields=${encodeURIComponent(fields)}&returnGeometry=false&orderByFields=FID&resultOffset=${i * page}&resultRecordCount=${page}&f=json`)
+      .then(j => { setLoading('pat', `cargando ${Math.round(++done / pages * 100)}%`); return j.features || []; }));
+  const rows = (await Promise.all(reqs)).flat();
+  const features = [];
+  for (const r of rows){
+    const a = r.attributes;
+    if (typeof a.LAT !== 'number' || typeof a.LONG !== 'number' || !a.LAT) continue;
+    const g = String(a['GIRO_O_ACTIVIDAD'] || '').replace(/\s+/g, ' ').trim();
+    const n = String(a['NOMBRE_O_RAZÓN_SOCIAL'] || '').trim();
+    features.push({type: 'Feature', geometry: {type: 'Point', coordinates: [a.LONG, a.LAT]},
+      properties: {t: a.TIPO_PATENTE, g, n, d: String(a['DIRECCIÓN'] || '').trim(), c: a['CATEGORÍA_PATENTE_DE_ALCOHOL'], f: a.FECHA_OTORGAMIENTO,
+        q: (g + ' ' + n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}});
+  }
+  return {type: 'FeatureCollection', features};
+}
+
+function patFilter(){
+  const q = document.getElementById('pat-q').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const f = ['all', ['in', ['get', 't'], ['literal', [...patOn]]]];
+  if (q) f.push(['in', q, ['get', 'q']]);
+  if (map.getLayer('pat-pt')) map.setFilter('pat-pt', f);
+  if (patData){
+    const n = patData.features.reduce((a, x) => a + (patOn.has(x.properties.t) && (!q || x.properties.q.includes(q)) ? 1 : 0), 0);
+    document.getElementById('pat-count').textContent = `${nf(n)} patentes visibles de ${nf(patData.features.length)}`;
+  }
+}
+
+async function enableOverlay(k){
+  if (k === 'metro' && !map.getLayer('metro-pt')){
+    setLoading(k, 'cargando…');
+    const data = await getJSON(ARC + 'Estaciones_de_metro_vista/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson');
+    data.features.forEach(f => { f.properties.ln = lineNum(f.properties.linea); });
+    map.addSource('metro', {type: 'geojson', data});
+    const colorM = ['match', ['get', 'ln'], ...Object.entries(LINE_COLORS).flat(), '#9a9a9a'];
+    map.addLayer({id: 'metro-pt', type: 'circle', source: 'metro', paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 5, 16, 9],
+      'circle-color': ['case', ['==', ['get', 'estacion'], 'PROYECTADO'], '#ffffff', colorM],
+      'circle-stroke-color': ['case', ['==', ['get', 'estacion'], 'PROYECTADO'], colorM, '#ffffff'],
+      'circle-stroke-width': ['case', ['==', ['get', 'estacion'], 'PROYECTADO'], 3, 2]}});
+    map.addLayer({id: 'metro-lbl', type: 'symbol', source: 'metro', minzoom: 13.5, layout: {
+      'text-field': ['get', 'nombre'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top'},
+      paint: {'text-color': '#191919', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5}});
+    setLoading(k, '');
+  }
+  if (k === 'ciclo' && !map.getLayer('ciclo-ex')){
+    setLoading(k, 'cargando…');
+    const data = await getJSON(ARC + 'Ciclov%C3%ADas/FeatureServer/0/query?where=1%3D1&outFields=EJE_VIA,INICIO,FIN,KM,TIPO,ETAPA&outSR=4326&f=geojson');
+    map.addSource('ciclo', {type: 'geojson', data});
+    const w = ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5];
+    map.addLayer({id: 'ciclo-ex', type: 'line', source: 'ciclo', filter: ['!=', ['get', 'ETAPA'], 'Planificada'],
+      layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#0a8f3c', 'line-width': w}}, map.getLayer('metro-pt') ? 'metro-pt' : undefined);
+    map.addLayer({id: 'ciclo-pl', type: 'line', source: 'ciclo', filter: ['==', ['get', 'ETAPA'], 'Planificada'],
+      paint: {'line-color': '#0a8f3c', 'line-width': w, 'line-dasharray': [1.5, 1.5], 'line-opacity': 0.8}}, map.getLayer('metro-pt') ? 'metro-pt' : undefined);
+    setLoading(k, '');
+  }
+  if (k === 'pat' && !map.getLayer('pat-pt')){
+    setLoading(k, 'cargando…');
+    patData = await fetchPatentes();
+    const counts = {}; patData.features.forEach(f => { counts[f.properties.t] = (counts[f.properties.t] || 0) + 1; });
+    document.getElementById('pat-tipos').innerHTML = PAT_TIPOS.map(([v, lab, col]) =>
+      `<label><input type="checkbox" value="${v}" checked> <span class="ico" style="width:8px;height:8px;margin:0 3px;border-radius:50%;background:${col}"></span> ${lab} <span class="n">${nf(counts[v] || 0)}</span></label>`).join('');
+    map.addSource('pat', {type: 'geojson', data: patData});
+    const before = ['ciclo-ex', 'metro-pt'].find(id => map.getLayer(id));
+    map.addLayer({id: 'pat-pt', type: 'circle', source: 'pat', paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1.4, 15, 3, 18, 7],
+      'circle-color': ['match', ['get', 't'], ...PAT_TIPOS.flatMap(([v, , c]) => [v, c]), '#888888'],
+      'circle-opacity': 0.85,
+      'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 14, 0, 16, 0.8]}}, before);
+    setLoading(k, '');
+    patFilter();
+  }
+  if (k === 'pat') document.getElementById('pat-opts').hidden = false;
+  const ids = {metro: ['metro-pt', 'metro-lbl'], ciclo: ['ciclo-ex', 'ciclo-pl'], pat: ['pat-pt']}[k];
+  ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'visible'));
+}
+
+function disableOverlay(k){
+  const ids = {metro: ['metro-pt', 'metro-lbl'], ciclo: ['ciclo-ex', 'ciclo-pl'], pat: ['pat-pt']}[k];
+  ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none'));
+  if (k === 'pat') document.getElementById('pat-opts').hidden = true;
+  stickyPopup.remove();
+}
+
+document.querySelectorAll('[data-ov]').forEach(cb => cb.addEventListener('change', async () => {
+  const k = cb.dataset.ov;
+  if (!mapReady){ cb.checked = false; return; }
+  if (cb.checked){
+    try { await enableOverlay(k); }
+    catch (err){ console.error(err); setLoading(k, 'no disponible'); cb.checked = false; }
+  } else disableOverlay(k);
+}));
+document.getElementById('pat-tipos').addEventListener('change', e => {
+  if (e.target.checked) patOn.add(e.target.value); else patOn.delete(e.target.value);
+  patFilter();
+});
+let qTimer; document.getElementById('pat-q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(patFilter, 200); });
+
 map.on('load', async () => {
   try { [comunasGeo] = await dataP; }
   catch (err) { document.getElementById('detail').innerHTML = '<span class="empty">No se pudieron cargar los datos.</span>'; console.error(err); return; }
@@ -323,25 +477,39 @@ map.on('load', async () => {
     hoverId = id;
     if (id !== null) map.setFeatureState({source: 'mz', id}, {hover: true});
   };
-  map.on('mousemove', 'mz-fill', e => {
-    const f = e.features[0]; if (!f) return;
-    map.getCanvas().style.cursor = 'pointer';
-    if (f.id !== hoverId) { setHover(f.id); showDetail(f.properties); }
-    popup.setLngLat(e.lngLat).setHTML(tooltipHtml(f.properties)).addTo(map);
+  const ovLayers = () => OV_LAYERS.filter(id => map.getLayer(id));
+  map.on('mousemove', e => {
+    const ov = map.queryRenderedFeatures(e.point, {layers: ovLayers()})[0];
+    if (ov){
+      map.getCanvas().style.cursor = 'pointer';
+      setHover(null);
+      popup.setLngLat(e.lngLat).setHTML(overlayHtml(ov)).addTo(map);
+      return;
+    }
+    const f = map.getLayer('mz-fill') && map.queryRenderedFeatures(e.point, {layers: ['mz-fill']})[0];
+    if (f){
+      map.getCanvas().style.cursor = 'pointer';
+      if (f.id !== hoverId) { setHover(f.id); showDetail(f.properties); }
+      popup.setLngLat(e.lngLat).setHTML(tooltipHtml(f.properties)).addTo(map);
+    } else {
+      map.getCanvas().style.cursor = '';
+      if (hoverId !== null) { setHover(null); if (selectedProps) showDetail(selectedProps); }
+      popup.remove();
+    }
   });
-  map.on('mouseleave', 'mz-fill', () => {
-    map.getCanvas().style.cursor = '';
-    setHover(null); popup.remove();
-    if (selectedProps) showDetail(selectedProps);
-  });
-  map.on('click', 'mz-fill', e => {
-    const f = e.features[0]; if (!f) return;
+  map.getCanvas().addEventListener('mouseleave', () => { setHover(null); popup.remove(); });
+  map.on('click', e => {
+    const ov = map.queryRenderedFeatures(e.point, {layers: ovLayers()})[0];
+    if (ov){ popup.remove(); stickyPopup.setLngLat(e.lngLat).setHTML(overlayHtml(ov)).addTo(map); return; }
+    const f = map.queryRenderedFeatures(e.point, {layers: ['mz-fill']})[0];
+    if (!f) return;
     if (selectedId !== null) map.setFeatureState({source: 'mz', id: selectedId}, {selected: false});
     selectedId = f.id; selectedProps = f.properties;
     map.setFeatureState({source: 'mz', id: selectedId}, {selected: true});
     showDetail(f.properties);
     popup.setLngLat(e.lngLat).setHTML(tooltipHtml(f.properties)).addTo(map);
   });
+  mapReady = true;
   // Pin en Galvarino Gallardo 1628 (coordenadas de Google Maps)
   const pinEl = document.createElement('div');
   pinEl.className = 'pin'; pinEl.textContent = '📍'; pinEl.setAttribute('aria-label', 'Galvarino Gallardo 1628');
