@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Providencia por manzana · Censo 2024</title>
 <meta name="description" content="Densidad poblacional y nivel socioeconómico por manzana en Providencia, según el Censo de Población y Vivienda 2024 (INE).">
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <style>
   :root{
     --surface:#ffffff; --surface-2:#f6f6f4; --line:#e3e3df;
@@ -48,7 +48,9 @@
   .slider input{width:100%;margin:6px 0 2px;accent-color:var(--accent)}
   .slider small{color:var(--text-2)}
   #map{height:100%;width:100%;background:#eef0f2}
-  .leaflet-tooltip.mz{font:12px/1.4 system-ui,sans-serif;padding:6px 8px;border-radius:6px}
+  .maplibregl-popup.mz .maplibregl-popup-content{font:12px/1.4 system-ui,sans-serif;padding:6px 9px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+  .maplibregl-popup.mz{pointer-events:none}
+  .pin{font-size:30px;line-height:1;cursor:pointer;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
   @media (max-width: 820px){
     .app{grid-template-columns:1fr;grid-template-rows:auto 60vh;height:auto}
     aside{order:2;border-right:0;border-top:1px solid var(--line)}
@@ -98,13 +100,13 @@
       <p>La población suma 142.742 personas asignadas a manzanas; el total comunal oficial (143.974) incluye personas que el INE no pudo asociar a una manzana.</p>
     </details>
 
-    <p class="foot">Fuente: INE, Censo 2024, cartografía y base manzana–entidad (bucket público <code>bktdescargascenso2024</code>). Mapa base © colaboradores de OpenStreetMap.<br>
+    <p class="foot">Fuente: INE, Censo 2024, cartografía y base manzana–entidad (bucket público <code>bktdescargascenso2024</code>). Mapa base © OpenFreeMap, © OpenMapTiles, © colaboradores de OpenStreetMap.<br>
     Datos procesados: <a href="data/manzanas.geojson" download>manzanas.geojson</a></p>
   </aside>
   <div id="map" role="region" aria-label="Mapa de manzanas de Providencia"></div>
 </div>
 
-<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/maplibre/maplibre-gl.js"></script>
 <script>
 const NODATA = '#e4e4e0';
 const LAYERS = {
@@ -150,22 +152,18 @@ function legendRows(layer){
   return rows.join('');
 }
 
-const map = L.map('map', {
-  zoomControl: true, zoomSnap: 0.5, zoomDelta: 0.5, wheelPxPerZoomLevel: 120,
-  minZoom: 12, maxZoom: 19, maxBounds: [[-33.52, -70.72], [-33.34, -70.50]], maxBoundsViscosity: 0.8
-}).setView([-33.43, -70.61], 14);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  maxZoom: 19
-}).addTo(map);
-
-let mzLayer, selected = null, fillOp = 0.6;
 const nf = n => (n ?? 0).toLocaleString('es-CL');
 const pct = v => v === null || v === undefined ? '—' : `${v.toLocaleString('es-CL')}%`;
+let fillOp = 0.6, hoverId = null, selectedId = null, selectedProps = null;
 
-function style(f){
-  const v = LAYERS[current].value(f.properties);
-  return {fillColor: colorFor(current, v), fillOpacity: fillOp, color: '#ffffff', weight: 1, opacity: 1};
+function colorExpr(layer){
+  const L = LAYERS[layer], prop = layer;
+  const step = ['step', ['to-number', ['get', prop]], L.colors[0]];
+  for (let k = 1; k < L.breaks.length; k++) step.push(L.breaks[k], L.colors[k]);
+  const ok = layer === 'dens'
+    ? ['all', ['>', ['to-number', ['coalesce', ['get', 'per'], 0]], 0], ['==', ['typeof', ['get', 'dens']], 'number']]
+    : ['==', ['typeof', ['get', 'ise']], 'number'];
+  return ['case', ok, step, NODATA];
 }
 
 function tooltipHtml(p){
@@ -193,59 +191,102 @@ function showDetail(p){
     </table>`;
 }
 
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  center: [-70.61, -33.43], zoom: 13.5, minZoom: 11, maxZoom: 19,
+  maxBounds: [[-70.78, -33.56], [-70.44, -33.30]],
+  dragRotate: false, pitchWithRotate: false, touchPitch: false
+});
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
+map.addControl(new maplibregl.ScaleControl({unit: 'metric'}), 'bottom-left');
+const popup = new maplibregl.Popup({closeButton: false, closeOnClick: false, className: 'mz', offset: 10, maxWidth: '220px'});
+
 function render(){
   const L = LAYERS[current];
   document.getElementById('legend-title').textContent = L.title;
   document.getElementById('legend').innerHTML = legendRows(current);
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.layer === current));
-  if (mzLayer){
-    mzLayer.setStyle(style);
-    mzLayer.eachLayer(l => l.setTooltipContent(tooltipHtml(l.feature.properties)));
-    if (selected) selected.setStyle({weight: 3, color: '#191919'});
-  }
+  if (map.getLayer('mz-fill')) map.setPaintProperty('mz-fill', 'fill-color', colorExpr(current));
 }
 
 document.getElementById('op').addEventListener('input', e => {
   fillOp = e.target.value / 100;
   document.getElementById('opv').textContent = e.target.value + '%';
-  if (mzLayer) mzLayer.setStyle({fillOpacity: fillOp});
+  if (map.getLayer('mz-fill')) map.setPaintProperty('mz-fill', 'fill-opacity', fillOp);
 });
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { current = b.dataset.layer; render(); }));
 
-Promise.all([
+const dataP = Promise.all([
   fetch('data/manzanas.geojson').then(r => r.json()),
   fetch('data/comuna.geojson').then(r => r.json()),
   fetch('data/resumen.json').then(r => r.json())
-]).then(([mz, com, res]) => {
+]);
+
+map.on('load', async () => {
+  let mz, com, res;
+  try { [mz, com, res] = await dataP; }
+  catch (err) { document.getElementById('detail').innerHTML = '<span class="empty">No se pudieron cargar los datos.</span>'; console.error(err); return; }
+
   document.getElementById('kpis').innerHTML = `
     <div class="kpi"><b>${nf(res.poblacion)}</b><span>personas en manzanas</span></div>
     <div class="kpi"><b>${nf(Math.round(res.densidad_bruta))}</b><span>hab/ha comuna (bruta)</span></div>
     <div class="kpi"><b>${nf(res.densidad_mediana_manzana)}</b><span>hab/ha manzana mediana</span></div>
     <div class="kpi"><b>P${res.ise_mediano_ponderado}</b><span>nivel socioeconómico promedio</span></div>`;
 
-  mzLayer = L.geoJSON(mz, {
-    style,
-    onEachFeature: (f, layer) => {
-      layer.bindTooltip(tooltipHtml(f.properties), {sticky: true, className: 'mz', direction: 'top', offset: [0, -6]});
-      layer.on({
-        mouseover: e => { if (e.target !== selected) e.target.setStyle({weight: 2.5, color: '#191919'}); showDetail(f.properties); },
-        mouseout: e => { if (e.target !== selected) mzLayer.resetStyle(e.target); if (selected) showDetail(selected.feature.properties); },
-        click: e => {
-          if (selected) mzLayer.resetStyle(selected);
-          selected = e.target; selected.setStyle({weight: 3, color: '#191919'}); selected.bringToFront();
-          showDetail(f.properties);
-        }
-      });
-    }
-  }).addTo(map);
+  // Las manzanas van bajo la primera capa de etiquetas, así los nombres de calles quedan encima
+  const firstSymbol = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
+  map.addSource('mz', {type: 'geojson', data: mz, promoteId: 'id'});
+  map.addSource('com', {type: 'geojson', data: com});
+  map.addLayer({id: 'mz-fill', type: 'fill', source: 'mz',
+    paint: {'fill-color': colorExpr(current), 'fill-opacity': fillOp, 'fill-opacity-transition': {duration: 150}}}, firstSymbol);
+  map.addLayer({id: 'mz-line', type: 'line', source: 'mz',
+    paint: {'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.4, 17, 1.5], 'line-opacity': 0.9}}, firstSymbol);
+  map.addLayer({id: 'mz-hl', type: 'line', source: 'mz',
+    paint: {'line-color': '#191919', 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, ['boolean', ['feature-state', 'hover'], false], 2, 0]}}, firstSymbol);
+  map.addLayer({id: 'com-line', type: 'line', source: 'com',
+    paint: {'line-color': '#191919', 'line-width': 2, 'line-dasharray': [3, 2]}});
 
-  const outline = L.geoJSON(com, {style: {fill: false, color: '#191919', weight: 2, dashArray: '6 4'}, interactive: false}).addTo(map);
-  map.fitBounds(outline.getBounds(), {padding: [12, 12]});
+  const b = new maplibregl.LngLatBounds();
+  com.features.forEach(f => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates)
+    .forEach(poly => poly[0].forEach(c => b.extend(c))));
+  map.fitBounds(b, {padding: 24, duration: 0});
+
+  const setHover = id => {
+    if (hoverId !== null) map.setFeatureState({source: 'mz', id: hoverId}, {hover: false});
+    hoverId = id;
+    if (id !== null) map.setFeatureState({source: 'mz', id}, {hover: true});
+  };
+  map.on('mousemove', 'mz-fill', e => {
+    const f = e.features[0]; if (!f) return;
+    map.getCanvas().style.cursor = 'pointer';
+    if (f.id !== hoverId) { setHover(f.id); showDetail(f.properties); }
+    popup.setLngLat(e.lngLat).setHTML(tooltipHtml(f.properties)).addTo(map);
+  });
+  map.on('mouseleave', 'mz-fill', () => {
+    map.getCanvas().style.cursor = '';
+    setHover(null); popup.remove();
+    if (selectedProps) showDetail(selectedProps);
+  });
+  map.on('click', 'mz-fill', e => {
+    const f = e.features[0]; if (!f) return;
+    if (selectedId !== null) map.setFeatureState({source: 'mz', id: selectedId}, {selected: false});
+    selectedId = f.id; selectedProps = f.properties;
+    map.setFeatureState({source: 'mz', id: selectedId}, {selected: true});
+    showDetail(f.properties);
+    popup.setLngLat(e.lngLat).setHTML(tooltipHtml(f.properties)).addTo(map);
+  });
+  // Pin en Galvarino Gallardo 1628 (coordenadas de Google Maps)
+  const pinEl = document.createElement('div');
+  pinEl.className = 'pin'; pinEl.textContent = '📍'; pinEl.setAttribute('aria-label', 'Galvarino Gallardo 1628');
+  new maplibregl.Marker({element: pinEl, anchor: 'bottom'})
+    .setLngLat([-70.6149755, -33.4308095])
+    .setPopup(new maplibregl.Popup({offset: 28, closeButton: false}).setHTML('<b>Galvarino Gallardo 1628</b>'))
+    .addTo(map);
   render();
-}).catch(err => {
-  document.getElementById('detail').innerHTML = '<span class="empty">No se pudieron cargar los datos.</span>';
-  console.error(err);
 });
+render();
 </script>
 </body>
 </html>
