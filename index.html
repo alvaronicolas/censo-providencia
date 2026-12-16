@@ -355,7 +355,7 @@ async function fetchPatentes(){
   const page = 10000, pages = Math.ceil(count / page);
   let done = 0;
   const reqs = Array.from({length: pages}, (_, i) =>
-    getJSON(`${url}?where=1%3D1&outFields=${encodeURIComponent(fields)}&returnGeometry=false&orderByFields=FID&resultOffset=${i * page}&resultRecordCount=${page}&f=json`)
+    getJSON(`${url}?where=1%3D1&outFields=${encodeURIComponent(fields)}&returnGeometry=false&orderByFields=FID&resultOffset=${i * page}&resultRecordCount=${page}&maxRecordCountFactor=5&f=json`)
       .then(j => { setLoading('pat', `cargando ${Math.round(++done / pages * 100)}%`); return j.features || []; }));
   const rows = (await Promise.all(reqs)).flat();
   const features = [];
